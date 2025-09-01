@@ -39,7 +39,7 @@ except Exception as e:
 # Input form
 with st.form("query_form"):
     query = st.text_area("Enter your question:", height=100, placeholder="Ask anything about your knowledge base...")
-    submitted = st.form_submit_button("Submit Query")
+    submitted = st.form_submit_button("Submit Query", use_container_width=True)
 
 if submitted and query:
     if not validate_query(query):
@@ -49,21 +49,40 @@ if submitted and query:
             try:
                 # Query KB
                 response = query_knowledge_base(client, KB_ID, query)
-                answer, references = parse_kb_response(response)
+                answer, references, citations = parse_kb_response(response)
                 
-                # Display answer
-                st.subheader("Answer")
-                st.write(answer)
+                # Display answer with citations
+                st.subheader("💡 Answer")
+                
+                # Highlight cited parts in the answer
+                highlighted_answer = answer
+                for i, citation in enumerate(citations):
+                    cited_text = citation['generatedResponsePart']
+                    ref_numbers = [str(idx + 1) for idx in citation['retrievedReferences']]
+                    if cited_text and ref_numbers:
+                        highlighted_text = f"**{cited_text}** `[{', '.join(ref_numbers)}]`"
+                        highlighted_answer = highlighted_answer.replace(cited_text, highlighted_text)
+                
+                st.markdown(highlighted_answer)
+                
+                # Display citations info
+                if citations:
+                    st.subheader("🔗 Citations")
+                    for i, citation in enumerate(citations):
+                        if citation['generatedResponsePart']:
+                            ref_nums = [str(idx + 1) for idx in citation['retrievedReferences']]
+                            st.markdown(f"• *\"{citation['generatedResponsePart']}\"* → References [{', '.join(ref_nums)}]")
                 
                 # Display references
                 if references:
-                    st.subheader("References")
+                    st.subheader("📚 References")
                     for i, ref in enumerate(references, 1):
-                        with st.expander(f"Reference {i}"):
-                            st.write(f"**Source:** {ref['location']}")
-                            st.write(f"**Content:** {ref['content'][:500]}...")
+                        with st.expander(f"📄 Reference {i} - {ref['location'].split('/')[-1]}", expanded=False):
+                            st.markdown(f"**📍 Source:** `{ref['location']}`")
+                            st.markdown("**📝 Content:**")
+                            st.text_area("", value=ref['content'], height=150, disabled=True, key=f"ref_{i}")
                 else:
-                    st.info("No references found for this query.")
+                    st.info("📭 No references found for this query.")
                     
             except Exception as e:
                 st.error(f"Error querying knowledge base: {str(e)}")
